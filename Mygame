@@ -1,0 +1,615 @@
+<!DOCTYPE html>
+<html lang="ms">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
+  <title>Lumba Kereta 3D - 4 Zon &amp; Kelajuan Tinggi</title>
+  <style>
+    * { box-sizing: border-box; user-select: none; -webkit-user-select: none; }
+    body {
+      margin: 0;
+      overflow: hidden;
+      background: #0d2612;
+      font-family: "Segoe UI", Arial, sans-serif;
+      color: #ffe0b2;
+    }
+    #gameCanvas {
+      display: block;
+      width: 100vw;
+      height: 100vh;
+    }
+
+    /* Kesan garisan angin kelajuan tinggi */
+    #speedLines {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 6;
+      opacity: 0;
+      transition: opacity 0.15s ease;
+      background:
+        radial-gradient(circle at center, transparent 58%, rgba(255, 224, 178, 0.16) 100%),
+        repeating-linear-gradient(
+          90deg,
+          rgba(255, 255, 255, 0.08) 0px,
+          rgba(255, 255, 255, 0.08) 2px,
+          transparent 2px,
+          transparent 48px
+        );
+    }
+
+    /* HUD */
+    #hud {
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 100%;
+      padding: 12px 16px;
+      display: none;
+      justify-content: space-between;
+      align-items: flex-start;
+      pointer-events: none;
+      z-index: 10;
+    }
+    .hud-box {
+      background: rgba(13, 38, 18, 0.85);
+      border: 2px solid #f57c00;
+      border-radius: 10px;
+      padding: 8px 14px;
+      min-width: 124px;
+    }
+    .hud-label { font-size: 0.7rem; color: #a5d6a7; text-transform: uppercase; letter-spacing: 0.5px; }
+    .hud-val { font-size: 1.25rem; font-weight: 800; color: #ff9800; }
+    .hud-sub { font-size: 0.75rem; color: #ffe0b2; font-weight: 700; margin-top: 2px; }
+
+    #progressWrap {
+      position: fixed;
+      top: 12px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: min(390px, 46vw);
+      background: rgba(13, 38, 18, 0.85);
+      border: 2px solid #f57c00;
+      border-radius: 20px;
+      padding: 5px 8px;
+      display: none;
+      z-index: 10;
+      pointer-events: none;
+    }
+    #progressBar {
+      height: 10px;
+      width: 0%;
+      background: linear-gradient(90deg, #43a047, #ff9800);
+      border-radius: 10px;
+      transition: width 0.1s linear;
+    }
+    #progressText {
+      text-align: center;
+      font-size: 0.72rem;
+      margin-top: 3px;
+      color: #ffe0b2;
+      font-weight: bold;
+    }
+
+    #nitroWrap {
+      position: fixed;
+      bottom: 18px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 220px;
+      background: rgba(13, 38, 18, 0.85);
+      border: 2px solid #00e676;
+      border-radius: 16px;
+      padding: 4px 6px;
+      display: none;
+      z-index: 10;
+      pointer-events: none;
+    }
+    #nitroBar {
+      height: 10px;
+      width: 100%;
+      background: linear-gradient(90deg, #00e676, #ff9800);
+      border-radius: 10px;
+    }
+    #nitroText {
+      text-align: center;
+      font-size: 0.7rem;
+      color: #a5d6a7;
+      font-weight: 700;
+      margin-top: 2px;
+    }
+
+    /* Overlay Menu / Garaj / Keputusan */
+    .overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(8, 24, 11, 0.88);
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      z-index: 30;
+      padding: 16px;
+    }
+    .panel {
+      max-width: 700px;
+      width: 100%;
+      background: #143d1c;
+      border: 3px solid #f57c00;
+      border-radius: 16px;
+      padding: 26px;
+      text-align: center;
+      box-shadow: 0 12px 32px rgba(0,0,0,0.6);
+    }
+    .panel h1 {
+      margin: 0 0 8px;
+      color: #ff9800;
+      font-size: 2rem;
+    }
+    .panel p {
+      margin: 0 0 16px;
+      color: #ffe0b2;
+      font-size: 0.95rem;
+    }
+    .car-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(145px, 1fr));
+      gap: 10px;
+      margin: 16px 0;
+    }
+    .car-card {
+      background: #1b5e20;
+      border: 2px solid #2e7d32;
+      border-radius: 12px;
+      padding: 12px;
+      cursor: pointer;
+      transition: transform 0.15s, border-color 0.15s;
+    }
+    .car-card:hover { transform: translateY(-2px); border-color: #ff9800; }
+    .car-card.selected {
+      border-color: #ff9800;
+      background: #236b29;
+      box-shadow: 0 0 12px rgba(255, 152, 0, 0.5);
+    }
+    .car-swatch {
+      height: 14px;
+      border-radius: 8px;
+      margin-bottom: 8px;
+      border: 1px solid #0d2612;
+    }
+    .car-name { font-weight: 800; color: #ff9800; font-size: 0.95rem; }
+    .car-stat { font-size: 0.78rem; color: #a5d6a7; margin-top: 4px; }
+
+    .btn {
+      background: #f57c00;
+      color: #0d2612;
+      border: 2px solid #ff9800;
+      padding: 11px 26px;
+      border-radius: 24px;
+      font-size: 1rem;
+      font-weight: 800;
+      cursor: pointer;
+      margin: 6px;
+    }
+    .btn:hover { background: #ff9800; }
+    .btn-sec {
+      background: #1b5e20;
+      color: #ffe0b2;
+      border: 2px solid #f57c00;
+    }
+    .btn-sec:hover { background: #2e7d32; }
+
+    #countdown {
+      position: fixed;
+      inset: 0;
+      display: none;
+      justify-content: center;
+      align-items: center;
+      font-size: 5rem;
+      font-weight: 900;
+      color: #ff9800;
+      text-shadow: 0 6px 20px rgba(0,0,0,0.8);
+      pointer-events: none;
+      z-index: 25;
+    }
+
+    #alertBanner {
+      position: fixed;
+      top: 84px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: rgba(230, 81, 0, 0.92);
+      color: #ffe0b2;
+      border: 2px solid #ffcc80;
+      padding: 6px 18px;
+      border-radius: 20px;
+      font-weight: 800;
+      font-size: 0.88rem;
+      display: none;
+      z-index: 15;
+      pointer-events: none;
+    }
+
+    /* Kawalan Sentuh */
+    #touchControls {
+      position: fixed;
+      bottom: 16px;
+      left: 0;
+      width: 100%;
+      padding: 0 18px;
+      display: none;
+      justify-content: space-between;
+      align-items: flex-end;
+      z-index: 20;
+      pointer-events: none;
+    }
+    .touch-group { display: flex; gap: 10px; pointer-events: auto; }
+    .t-btn {
+      width: 58px;
+      height: 58px;
+      border-radius: 50%;
+      background: rgba(20, 61, 28, 0.78);
+      border: 2px solid #ff9800;
+      color: #ffe0b2;
+      font-size: 1.2rem;
+      font-weight: 800;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+    }
+    .t-btn:active { background: #f57c00; color: #0d2612; }
+    .t-nitro {
+      width: 68px;
+      border-radius: 18px;
+      font-size: 0.75rem;
+      border-color: #00e676;
+    }
+    #resultsList {
+      text-align: left;
+      background: #0d2612;
+      border: 2px solid #f57c00;
+      border-radius: 10px;
+      padding: 12px 18px;
+      margin: 14px 0;
+    }
+    .res-row {
+      display: flex;
+      justify-content: space-between;
+      padding: 6px 0;
+      border-bottom: 1px solid #1b5e20;
+      font-size: 0.92rem;
+    }
+    .res-row:last-child { border-bottom: none; }
+    .res-you { color: #00e676; font-weight: 800; }
+
+    @media (max-width: 768px) {
+      #touchControls { display: flex; }
+    }
+  </style>
+</head>
+<body>
+  <canvas id="gameCanvas"></canvas>
+  <div id="speedLines"></div>
+
+  <!-- HUD -->
+  <div id="hud">
+    <div class="hud-box">
+      <div class="hud-label">Kedudukan</div>
+      <div class="hud-val" id="posVal">1 / 6</div>
+      <div class="hud-sub" id="zoneVal">Zon: Hutan</div>
+    </div>
+    <div class="hud-box" style="text-align:right;">
+      <div class="hud-label">Kelajuan</div>
+      <div class="hud-val" id="speedVal">0 km/j</div>
+    </div>
+  </div>
+
+  <div id="progressWrap">
+    <div id="progressBar"></div>
+    <div id="progressText">0% | Masa: 00:00</div>
+  </div>
+
+  <div id="nitroWrap">
+    <div id="nitroBar"></div>
+    <div id="nitroText">NITRO [SPACE]</div>
+  </div>
+
+  <div id="alertBanner"></div>
+  <div id="countdown">3</div>
+
+  <!-- Kawalan Sentuh -->
+  <div id="touchControls">
+    <div class="touch-group">
+      <button class="t-btn" id="btnLeft">&#9664;</button>
+      <button class="t-btn" id="btnRight">&#9654;</button>
+    </div>
+    <div class="touch-group">
+      <button class="t-btn t-nitro" id="btnNitro">NITRO</button>
+      <button class="t-btn" id="btnGas">&#9650;</button>
+    </div>
+  </div>
+
+  <!-- Menu Utama & Garaj -->
+  <div id="menuOverlay" class="overlay">
+    <div class="panel">
+      <h1>LUMBA KERETA 3D</h1>
+      <p>Berlumba menentang 5 pencabar AI merentasi <strong>Hutan, Gurun, Salji &amp; Ribut</strong>. Kereta tidak tembus sesama sendiri bila berlanggar tetapi akan perlahan.</p>
+      <div class="car-grid" id="carGrid"></div>
+      <button class="btn" id="startBtn">MULA LUMBA</button>
+      <p style="font-size:0.8rem; color:#a5d6a7; margin-top:10px; margin-bottom:0;">
+        Kawalan: <strong>W/A/S/D</strong> atau <strong>Anak Panah</strong> | Nitro: <strong>SPACE</strong>
+      </p>
+    </div>
+  </div>
+
+  <!-- Keputusan -->
+  <div id="resultOverlay" class="overlay" style="display:none;">
+    <div class="panel">
+      <h1 id="resultTitle">PERLUMBAAN TAMAT</h1>
+      <p id="resultSubtitle"></p>
+      <div id="resultsList"></div>
+      <button class="btn" id="restartBtn">LUMBA SEMULA</button>
+      <button class="btn btn-sec" id="garageBtn">TUKAR KERETA</button>
+    </div>
+  </div>
+
+  <!-- Three.js CDN -->
+  <script src="https://unpkg.com/three@0.160.0/build/three.min.js"></script>
+  <script>
+    // Senarai Kereta (Kelajuan tinggi ala race car)
+    const CARS = [
+      { id: 0, name: "GT Sport", color: 0x2e7d32, accent: 0xff9800, maxSpeed: 54, accel: 34, handling: 17 },
+      { id: 1, name: "V8 Turbo", color: 0x00c853, accent: 0xffab00, maxSpeed: 60, accel: 39, handling: 19 },
+      { id: 2, name: "Apex Pro", color: 0x00e676, accent: 0xff6d00, maxSpeed: 66, accel: 44, handling: 21 },
+      { id: 3, name: "Hyper X", color: 0x76ff03, accent: 0xff3d00, maxSpeed: 72, accel: 50, handling: 23 }
+    ];
+    let selectedCarId = 1;
+
+    // Tetapan Trek (4 zon: Hutan, Gurun, Salji, Ribut)
+    const TRACK_LENGTH = 5400;
+    const ROAD_HALF_WIDTH = 10.5;
+    const AI_COLORS = [0xe53935, 0x1e88e5, 0xfdd835, 0x8e24aa, 0x00acc1];
+    const AI_NAMES = ["Pelumba Merah", "Pelumba Biru", "Pelumba Kuning", "Pelumba Ungu", "Pelumba Sian"];
+
+    const ZONES = [
+      { name: "Hutan", start: 0, end: 0.25, sky: 0x103318, fog: 0x103318, ground: 0x194d22, prop: "forest" },
+      { name: "Gurun", start: 0.25, end: 0.50, sky: 0x7a4b1e, fog: 0x8c5826, ground: 0xd49a4a, prop: "desert" },
+      { name: "Salji", start: 0.50, end: 0.75, sky: 0x375a7f, fog: 0x78909c, ground: 0xe3f2fd, prop: "snow" },
+      { name: "Ribut", start: 0.75, end: 1.01, sky: 0x141a24, fog: 0x1c2533, ground: 0x1e2923, prop: "storm" }
+    ];
+
+    // Pembolehubah Permainan
+    let scene, camera, renderer, hemiLight, dirLight;
+    let player, racers = [];
+    let obstacles = [], rollingBalls = [], boostPads = [], meteors = [];
+    let weatherParticles, weatherVel;
+    let gameState = "menu"; // menu, countdown, racing, finished
+    let countdownVal = 3, countdownTimer = 0, raceTime = 0;
+    let nitro = 100;
+    let alertTimer = 0;
+    let meteorSpawnTimer = 0.9;
+    let currentZoneName = "Hutan";
+
+    const keys = { left: false, right: false, up: false, down: false, nitro: false };
+
+    function getZoneAtZ(z) {
+      const ratio = Math.max(0, z / TRACK_LENGTH);
+      for (const zone of ZONES) {
+        if (ratio >= zone.start && ratio < zone.end) return zone;
+      }
+      return ZONES[ZONES.length - 1];
+    }
+
+    // Bina Kad Garaj
+    function renderGarage() {
+      const grid = document.getElementById("carGrid");
+      grid.innerHTML = "";
+      CARS.forEach(c => {
+        const div = document.createElement("div");
+        div.className = "car-card" + (c.id === selectedCarId ? " selected" : "");
+        const hexMain = "#" + c.color.toString(16).padStart(6, "0");
+        const hexAcc = "#" + c.accent.toString(16).padStart(6, "0");
+        div.innerHTML = `
+          <div class="car-swatch" style="background:linear-gradient(90deg, ${hexMain}, ${hexAcc});"></div>
+          <div class="car-name">${c.name}</div>
+          <div class="car-stat">Kelajuan: ${Math.round(c.maxSpeed * 4.5)} km/j</div>
+          <div class="car-stat">Pecutan: ${c.accel}</div>
+        `;
+        div.onclick = () => {
+          selectedCarId = c.id;
+          renderGarage();
+        };
+        grid.appendChild(div);
+      });
+    }
+    renderGarage();
+
+    function getRoadCenterX(z) {
+      return Math.sin(z * 0.0042) * 20 + Math.sin(z * 0.0016) * 16;
+    }
+
+    // Inisialisasi Three.js
+    function initScene() {
+      const canvas = document.getElementById("gameCanvas");
+      renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+      renderer.setSize(window.innerWidth, window.innerHeight);
+
+      scene = new THREE.Scene();
+      scene.background = new THREE.Color(ZONES[0].sky);
+      scene.fog = new THREE.FogExp2(ZONES[0].fog, 0.0055);
+
+      camera = new THREE.PerspectiveCamera(68, window.innerWidth / window.innerHeight, 0.1, 320);
+
+      hemiLight = new THREE.HemisphereLight(0xdcedc8, 0x1b5e20, 0.95);
+      scene.add(hemiLight);
+
+      dirLight = new THREE.DirectionalLight(0xffe0b2, 1.15);
+      dirLight.position.set(25, 55, -30);
+      scene.add(dirLight);
+
+      buildTrack();
+      buildScenery();
+      buildWeatherParticles();
+      buildObstacles();
+      spawnRacers();
+
+      window.addEventListener("resize", onResize);
+    }
+
+    function onResize() {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    }
+
+    function buildTrack() {
+      const segLen = 14;
+      const roadMat = new THREE.MeshStandardMaterial({ color: 0x263238, roughness: 0.85 });
+      const curbMatOrange = new THREE.MeshStandardMaterial({ color: 0xf57c00 });
+      const curbMatGreen = new THREE.MeshStandardMaterial({ color: 0x2e7d32 });
+      const lineMat = new THREE.MeshBasicMaterial({ color: 0xffe0b2 });
+
+      for (let z = -20; z < TRACK_LENGTH + 90; z += segLen) {
+        const zone = getZoneAtZ(z);
+        const x1 = getRoadCenterX(z);
+        const x2 = getRoadCenterX(z + segLen);
+        const dx = x2 - x1;
+        const angle = Math.atan2(dx, segLen);
+        const actualLen = Math.sqrt(dx * dx + segLen * segLen) + 0.6;
+
+        // Jalur tanah mengikut zon (Hutan, Gurun, Salji, Ribut)
+        const terrain = new THREE.Mesh(
+          new THREE.BoxGeometry(280, 0.2, actualLen),
+          new THREE.MeshStandardMaterial({ color: zone.ground, roughness: 1 })
+        );
+        terrain.position.set((x1 + x2) / 2, -0.15, z + segLen / 2);
+        terrain.rotation.y = angle;
+        scene.add(terrain);
+
+        // Jalan asfalt
+        const seg = new THREE.Mesh(new THREE.BoxGeometry(ROAD_HALF_WIDTH * 2, 0.22, actualLen), roadMat);
+        seg.position.set((x1 + x2) / 2, 0, z + segLen / 2);
+        seg.rotation.y = angle;
+        scene.add(seg);
+
+        // Bahu jalan
+        const cMat = (Math.floor(z / segLen) % 2 === 0) ? curbMatOrange : curbMatGreen;
+        const leftCurb = new THREE.Mesh(new THREE.BoxGeometry(0.85, 0.45, actualLen), cMat);
+        leftCurb.position.set(-ROAD_HALF_WIDTH - 0.42, 0.15, 0);
+        seg.add(leftCurb);
+
+        const rightCurb = new THREE.Mesh(new THREE.BoxGeometry(0.85, 0.45, actualLen), cMat);
+        rightCurb.position.set(ROAD_HALF_WIDTH + 0.42, 0.15, 0);
+        seg.add(rightCurb);
+
+        if (Math.floor(z / segLen) % 2 === 0) {
+          const line = new THREE.Mesh(new THREE.BoxGeometry(0.35, 0.25, actualLen * 0.55), lineMat);
+          line.position.set(0, 0.02, 0);
+          seg.add(line);
+        }
+      }
+
+      // Garisan Penamat
+      const fx = getRoadCenterX(TRACK_LENGTH);
+      const arch = new THREE.Mesh(
+        new THREE.BoxGeometry(ROAD_HALF_WIDTH * 2 + 2.5, 1.5, 1.5),
+        new THREE.MeshStandardMaterial({ color: 0xff9800, emissive: 0xe65100, emissiveIntensity: 0.4 })
+      );
+      arch.position.set(fx, 7.5, TRACK_LENGTH);
+      scene.add(arch);
+
+      const pGeo = new THREE.BoxGeometry(1.2, 8, 1.2);
+      const pMat = new THREE.MeshStandardMaterial({ color: 0x1b5e20 });
+      const pL = new THREE.Mesh(pGeo, pMat);
+      pL.position.set(fx - ROAD_HALF_WIDTH - 0.6, 4, TRACK_LENGTH);
+      const pR = new THREE.Mesh(pGeo, pMat);
+      pR.position.set(fx + ROAD_HALF_WIDTH + 0.6, 4, TRACK_LENGTH);
+      scene.add(pL, pR);
+
+      const finishStrip = new THREE.Mesh(
+        new THREE.BoxGeometry(ROAD_HALF_WIDTH * 2, 0.26, 4.5),
+        new THREE.MeshBasicMaterial({ color: 0xffab00 })
+      );
+      finishStrip.position.set(fx, 0.06, TRACK_LENGTH);
+      scene.add(finishStrip);
+    }
+
+    function buildScenery() {
+      const trunkMat = new THREE.MeshStandardMaterial({ color: 0x4e342e });
+      const forestLeafMat = new THREE.MeshStandardMaterial({ color: 0x2e7d32 });
+      const snowLeafMat = new THREE.MeshStandardMaterial({ color: 0xcfd8dc });
+      const cactusMat = new THREE.MeshStandardMaterial({ color: 0x558b2f });
+      const rockMat = new THREE.MeshStandardMaterial({ color: 0x8d6e63 });
+      const stormPillarMat = new THREE.MeshStandardMaterial({ color: 0x37474f });
+
+      for (let z = 0; z < TRACK_LENGTH + 60; z += 40) {
+        const zone = getZoneAtZ(z);
+        const cx = getRoadCenterX(z);
+
+        for (const side of [-1, 1]) {
+          const dist = ROAD_HALF_WIDTH + 7 + Math.random() * 18;
+          const tx = cx + side * dist;
+          const obj = new THREE.Group();
+
+          if (zone.prop === "forest") {
+            const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.58, 3.2, 6), trunkMat);
+            trunk.position.y = 1.6;
+            const crown = new THREE.Mesh(new THREE.ConeGeometry(2.8, 6, 7), forestLeafMat);
+            crown.position.y = 5.4;
+            obj.add(trunk, crown);
+          } else if (zone.prop === "desert") {
+            if (Math.random() > 0.45) {
+              const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.55, 4.2, 8), cactusMat);
+              stem.position.y = 2.1;
+              const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.35, 1.8, 8), cactusMat);
+              arm.position.set(0.65, 2.5, 0);
+              arm.rotation.z = -0.5;
+              obj.add(stem, arm);
+            } else {
+              const rock = new THREE.Mesh(new THREE.DodecahedronGeometry(2.4, 0), rockMat);
+              rock.position.y = 1.4;
+              obj.add(rock);
+            }
+          } else if (zone.prop === "snow") {
+            const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.52, 3.0, 6), trunkMat);
+            trunk.position.y = 1.5;
+            const crown = new THREE.Mesh(new THREE.ConeGeometry(2.7, 5.8, 7), snowLeafMat);
+            crown.position.y = 5.2;
+            obj.add(trunk, crown);
+          } else {
+            // Zon ribut: tiang besi & batu gelap
+            const pillar = new THREE.Mesh(new THREE.BoxGeometry(1.4, 6.5, 1.4), stormPillarMat);
+            pillar.position.y = 3.25;
+            obj.add(pillar);
+          }
+
+          obj.position.set(tx, 0, z);
+          scene.add(obj);
+        }
+      }
+    }
+
+    function buildWeatherParticles() {
+      const count = 450;
+      const geo = new THREE.BufferGeometry();
+      const pos = new Float32Array(count * 3);
+      weatherVel = new Float32Array(count);
+
+      for (let i = 0; i < count; i++) {
+        pos[i * 3] = (Math.random() - 0.5) * 65;
+        pos[i * 3 + 1] = Math.random() * 28;
+        pos[i * 3 + 2] = (Math.random() - 0.5) * 90;
+        weatherVel[i] = 18 + Math.random() * 18;
+      }
+      geo.setAttribute("position", new THREE.BufferAttribute(pos, 3));
+
+      const mat = new THREE.PointsMaterial({
+        color: 0xe1f5fe,
+        size: 0.35,
+        transparent: true,
+        opacity: 0.75
+      });
+      weatherParticles = new THREE.Points(geo, mat);
+      scene.add(weatherParticles);
+    }
+    
